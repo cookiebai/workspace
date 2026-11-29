@@ -11,12 +11,44 @@ import (
 	"fmt"
 
 	"sync"
+	"time"
 
 	"github.com/sirupsen/logrus"
 	clientv3 "go.etcd.io/etcd/client/v3"
 )
 
 var LinkParallelLimitChan chan uint8
+var linkCreateMu sync.Mutex
+var lastLinkCreate time.Time
+var linkEnableMu sync.Mutex
+var lastLinkEnable time.Time
+
+func paceLinkEnable() {
+	interval := time.Duration(config.GlobalConfig.App.LinkCreateIntervalMS) * time.Millisecond
+	if interval <= 0 {
+		return
+	}
+	linkEnableMu.Lock()
+	defer linkEnableMu.Unlock()
+	if wait := time.Until(lastLinkEnable.Add(interval)); wait > 0 {
+		time.Sleep(wait)
+	}
+	lastLinkEnable = time.Now()
+}
+
+func createLinkBounded(link model.Link) error {
+	interval := time.Duration(config.GlobalConfig.App.LinkCreateIntervalMS) * time.Millisecond
+	if interval <= 0 {
+		return link.Create()
+	}
+	linkCreateMu.Lock()
+	defer linkCreateMu.Unlock()
+	if wait := time.Until(lastLinkCreate.Add(interval)); wait > 0 {
+		time.Sleep(wait)
+	}
+	lastLinkCreate = time.Now()
+	return link.Create()
+}
 
 func UpdateLinkState(newLink model.Link, oldLink model.Link) error {
 
@@ -29,7 +61,7 @@ func UpdateLinkState(newLink model.Link, oldLink model.Link) error {
 
 	if isCreated != shouldCreate {
 		if shouldCreate {
-			err = newLink.Create()
+			err = createLinkBounded(newLink)
 		} else {
 			LinkParallelLimitChan <- 1
 			defer func() {
@@ -53,7 +85,10 @@ func UpdateLinkState(newLink model.Link, oldLink model.Link) error {
 
 	if shouldEnable != isEnable {
 		if shouldEnable {
+			LinkParallelLimitChan <- 1
+			paceLinkEnable()
 			err = newLink.Enable()
+			<-LinkParallelLimitChan
 		} else {
 			err = newLink.Disable()
 		}
@@ -127,7 +162,14 @@ func linkDaemonFunc(sigChan chan int, errChan chan error) {
 }
 
 func CreateLinkManagerModule() *LinkModule {
-	LinkParallelLimitChan = make(chan uint8, config.GlobalConfig.App.ParallelNum*8)
+	parallel := config.GlobalConfig.App.LinkParallelNum
+	if parallel <= 0 {
+		parallel = config.GlobalConfig.App.ParallelNum * 8
+	}
+	if parallel < 1 {
+		parallel = 1
+	}
+	LinkParallelLimitChan = make(chan uint8, parallel)
 	return &LinkModule{
 		Base{
 			sigChan:    make(chan int),

@@ -12,6 +12,8 @@ import (
 	"NodeDaemon/utils"
 	"context"
 	"fmt"
+	"hash/fnv"
+	"strconv"
 	"sync"
 
 	"github.com/docker/docker/api/types"
@@ -23,12 +25,27 @@ import (
 var StopTimeoutSecond = 20
 var InstanceParallelLimitChan chan uint8
 
+func containerNetwork(instance *model.Instance) container.NetworkMode {
+	networks := config.GlobalConfig.App.ContainerNetworks
+	if len(networks) == 0 {
+		return "bridge"
+	}
+	index, err := strconv.Atoi(instance.Extra["OrbitIndex"])
+	if err != nil || index < 0 {
+		hash := fnv.New32a()
+		_, _ = hash.Write([]byte(instance.InstanceID))
+		index = int(hash.Sum32())
+	}
+	return container.NetworkMode(networks[index%len(networks)])
+}
+
 func CreateContainer(instance *model.Instance) error {
 	containerID := fmt.Sprintf("%s_%s", instance.Type, instance.InstanceID)
 	err := utils.DoWithRetry(func() error {
 
 		containerConfig := &container.Config{
 			Hostname:    instance.InstanceID,
+			Labels:      config.GlobalConfig.App.ContainerLabels,
 			Image:       instance.Image,
 			Env:         []string{},
 			StopTimeout: &StopTimeoutSecond,
@@ -36,14 +53,21 @@ func CreateContainer(instance *model.Instance) error {
 
 		hostConfig := &container.HostConfig{
 			Privileged:  true,
-			NetworkMode: "bridge",
+			NetworkMode: containerNetwork(instance),
 			Binds: []string{
 				fmt.Sprintf("%s:%s", dir.MountShareData, "/share"),
 			},
 			Resources: container.Resources{
-				NanoCPUs: instance.Resource.NanoCPU,
-				Memory:   instance.Resource.MemoryByte,
+				NanoCPUs:     instance.Resource.NanoCPU,
+				CgroupParent: config.GlobalConfig.App.ContainerCgroupParent,
+				CpusetCpus:   config.GlobalConfig.App.ContainerCPUSet,
+				Memory:       instance.Resource.MemoryByte,
 			},
+		}
+
+		if config.GlobalConfig.App.ContainerInit {
+			enabled := true
+			hostConfig.Init = &enabled
 		}
 
 		_, err := utils.DockerClient.ContainerCreate(

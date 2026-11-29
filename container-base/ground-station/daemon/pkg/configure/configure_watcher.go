@@ -2,46 +2,40 @@ package configure
 
 import (
 	"encoding/json"
+	"github.com/sirupsen/logrus"
 	"ground/data"
 	"ground/model"
 	"os"
 	"time"
-
-	"github.com/sirupsen/logrus"
 )
 
-var NewConfigurationChan chan model.TopoInfo = make(chan model.TopoInfo)
-
 func parseConfigFile(path string) (model.TopoInfo, error) {
-	var ret model.TopoInfo
-	fd, err := os.Open(path)
-	if err != nil {
-		logrus.Errorf("Open Topo Infomation File Error: %s", err.Error())
-		return ret, err
+	var info model.TopoInfo
+	content, err := os.ReadFile(path)
+	if err == nil {
+		err = json.Unmarshal(content, &info)
 	}
-	defer fd.Close()
-	decoder := json.NewDecoder(fd)
-	err = decoder.Decode(&ret)
-	if err != nil {
-		logrus.Errorf("Decode Json Topo Infomation Error: %s", err.Error())
-		return ret, err
-	}
-	return ret, nil
+	return info, err
 }
 
-func InitConfigurationWatcher(watchPath string) {
+func InitConfigurationWatcher(path string) {
 	go func() {
 		var lastMod time.Time
-		for {
-			info, err := os.Stat(watchPath)
-			if err == nil && info.ModTime().After(lastMod) {
-				newConfiguration, parseErr := parseConfigFile(watchPath)
-				if parseErr == nil {
-					data.TopoInfo = newConfiguration
-					lastMod = info.ModTime()
-				}
+		// File polling avoids broadcasting all 1200 file writes to every node.
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		for ; ; <-ticker.C {
+			stat, err := os.Stat(path)
+			if err != nil || stat.ModTime().Equal(lastMod) {
+				continue
 			}
-			time.Sleep(250 * time.Millisecond)
+			info, err := parseConfigFile(path)
+			if err != nil {
+				logrus.WithError(err).Warn("Invalid topology update; retaining last valid configuration")
+				continue
+			}
+			data.StoreTopoInfo(info)
+			lastMod = stat.ModTime()
 		}
 	}()
 }

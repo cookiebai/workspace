@@ -19,6 +19,7 @@ export const Overview = () => {
     const [typeConfig,setTypeConfig] = useState({})
     const [resourcePercent,setResourcePercent] = useState("资源监控未启用；实验吞吐量请查看 results/latest/summary.txt")
     const [instanceList,setInstanceList] = useState([])
+    const [runtimeProgress,setRuntimeProgress] = useState(undefined)
     const [linkList,setLinkList] = useState([])
     const [nodeList,setNodeList] = useState([])
     const [instancePosition,setInstancePosition] = useState({})
@@ -34,6 +35,7 @@ export const Overview = () => {
         })
         GetInstanceList((response)=>{
             setInstanceList(response.data.data?response.data.data:[])
+            if ('runtime_progress' in response.data) setRuntimeProgress(response.data.runtime_progress)
         })
         GetLinkList((response)=>{
             setLinkList(response.data.data?response.data.data:[])
@@ -85,6 +87,7 @@ export const Overview = () => {
             })
             GetInstanceList((response)=>{
                 setInstanceList(response.data.data?response.data.data:[])
+                if ('runtime_progress' in response.data) setRuntimeProgress(response.data.runtime_progress)
             })
             GetLinkList((response)=>{
                 setLinkList(response.data.data?response.data.data:[])
@@ -151,9 +154,17 @@ export const Overview = () => {
         },
         {
           key: 'instance_num',
-          label: '模拟网络节点数量',
+          label: '已登记拓扑节点数量',
           children: <p>{instanceList?instanceList.length:0}</p>,
         },
+        ...(runtimeProgress !== undefined ? [{
+          key: 'runtime_nodes',
+          label: '实际运行节点数量',
+          children: <p aria-live="polite">{!runtimeProgress ? '等待Docker状态采样' :
+            Date.now()/1000 - runtimeProgress.time > 15 ?
+            'Docker状态采样已过期，请查看部署终端' :
+            `卫星 ${runtimeProgress.running_satellites}/1200，地面站 ${runtimeProgress.running_grounds}/2（已创建 ${runtimeProgress.created} 个容器）`}</p>,
+        }] : []),
         {
           key: 'link_num',
           label: '链路数量',

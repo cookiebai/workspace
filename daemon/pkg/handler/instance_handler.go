@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -164,6 +165,10 @@ func GetInstanceListHandler(ctx *gin.Context) {
 		Code:    0,
 		Message: "Success",
 		Data:    respData,
+	}
+	if path := os.Getenv("OPENSN_DEMO_PROGRESS_FILE"); path != "" {
+		ctx.JSON(http.StatusOK, gin.H{"code": jsonResp.Code, "msg": jsonResp.Message, "data": jsonResp.Data, "runtime_progress": readRuntimeProgress(path)})
+		return
 	}
 	ctx.JSON(http.StatusOK, jsonResp)
 

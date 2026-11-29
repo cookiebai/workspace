@@ -16,7 +16,7 @@ const (
 func CreateDirNX(path string) error {
 	file, err := os.Stat(path)
 	if err != nil {
-		err = os.Mkdir(path, 0666)
+		err = os.Mkdir(path, 0755)
 		if err != nil {
 			return fmt.Errorf("create dir error %s", err.Error())
 		}

@@ -2,11 +2,11 @@ package ifconfig
 
 import (
 	"fmt"
-	"ground/utils"
-	"net"
-	"strconv"
-	"strings"
 	"time"
+
+	"net"
+
+	"strings"
 
 	"github.com/sirupsen/logrus"
 	"github.com/vishvananda/netlink"
@@ -48,39 +48,28 @@ func DelInterfaceIPs(ifName string) error {
 	return nil
 }
 
-func SetInterfaceIP(ifName string, v4Addr string) error {
-	addr := strings.Split(v4Addr, "/")
-	if len(addr) < 2 {
-		err := fmt.Errorf("invalid ipv4 addr %s", v4Addr)
-		logrus.Errorf("Set Link %s IPv4 Addr error: %s", ifName, err.Error())
-		return err
+func SetInterfaceIP(ifName, v4Addr string) error {
+	ip, network, err := net.ParseCIDR(v4Addr)
+	if err != nil || ip.To4() == nil {
+		return fmt.Errorf("invalid IPv4 CIDR %q", v4Addr)
 	}
-	ip := net.ParseIP(addr[0])
-	prefixLen, err := strconv.Atoi(addr[1])
-	if err != nil {
-		err = fmt.Errorf("invalid ipv4 addr prefix length %s", err.Error())
-		logrus.Errorf("Set Link %s IPv4 Addr error: %s", ifName, err.Error())
-		return err
-	}
-	link, err := netlink.LinkByName(ifName)
-	if err != nil {
-		logrus.Errorf("Find Link By Name %s Error: %s. Retry...", ifName, err.Error())
-		return err
-	}
-	err = netlink.LinkSetUp(link)
+	network.IP = ip.To4()
+	handle, err := netlink.NewHandle()
 	if err != nil {
 		return err
 	}
-	netlinkAddr := netlink.Addr{
-		IPNet: &net.IPNet{
-			IP:   ip,
-			Mask: utils.CreateV4InetMask(prefixLen),
-		},
+	defer handle.Delete()
+	if err = handle.SetSocketTimeout(3 * time.Second); err != nil {
+		return err
 	}
-	err = netlink.AddrAdd(link, &netlinkAddr)
+	link, err := handle.LinkByName(ifName)
 	if err != nil {
-		logrus.Errorf("Set Link %s IPv4 Addr error: %s", ifName, err.Error())
-		time.Sleep(time.Second)
+		return err
 	}
-	return nil
+	if link.Attrs().Flags&net.FlagUp == 0 {
+		if err = handle.LinkSetUp(link); err != nil {
+			return err
+		}
+	}
+	return handle.AddrReplace(link, &netlink.Addr{IPNet: network})
 }

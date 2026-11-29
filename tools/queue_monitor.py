@@ -29,8 +29,12 @@ _last_dropped = {}
 
 def read_host_qdiscs():
     """Read real OpenSN netem/TBF queues from the host, not noqueue in containers."""
+    namespace = os.getenv("OPENSN_NETWORK_CONTAINER", "")
+    command = ["tc", "-s", "qdisc", "show"]
+    if namespace:
+        command = ["docker", "exec", namespace, *command]
     result = subprocess.run(
-        ["tc", "-s", "qdisc", "show"],
+        command,
         capture_output=True,
         text=True,
         timeout=20,

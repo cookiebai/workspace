@@ -1,7 +1,10 @@
 package frr
 
 import (
+	"context"
+	"fmt"
 	"os/exec"
+	"time"
 
 	"github.com/sirupsen/logrus"
 )
@@ -53,14 +56,14 @@ func StartOspfd() error {
 }
 
 func WriteOspfConfig(batchPath string) error {
-	cmd := exec.Command(
-		"/usr/bin/vtysh",
-		"-f", batchPath,
-	)
-	err := cmd.Run()
-	if err != nil {
-		logrus.Errorf("Config Ospfd Error: %s", err.Error())
-		return err
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, "/usr/bin/vtysh", "-d", "ospfd", "-f", batchPath).CombinedOutput()
+	if ctx.Err() != nil {
+		return fmt.Errorf("vtysh timeout: %w", ctx.Err())
 	}
-	return err
+	if err != nil {
+		return fmt.Errorf("vtysh: %w: %s", err, output)
+	}
+	return nil
 }

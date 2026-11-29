@@ -22,6 +22,15 @@ const (
 )
 
 type AppConfigType struct {
+	// Optional isolation controls. Empty values preserve existing deployments.
+	ContainerInit         bool              `json:"container_init"`
+	ContainerCgroupParent string            `json:"container_cgroup_parent"`
+	ContainerCPUSet       string            `json:"container_cpu_set"`
+	ContainerNetworks     []string          `json:"container_networks"`
+	ContainerLabels       map[string]string `json:"container_labels"`
+	LinkParallelNum       int               `json:"link_parallel_num"`
+	LinkCreateIntervalMS  int               `json:"link_create_interval_ms"`
+
 	IsServant        bool   `json:"is_servant"`
 	MasterAddress    string `json:"master_address"`
 	InterfaceName    string `json:"interface_name"`
