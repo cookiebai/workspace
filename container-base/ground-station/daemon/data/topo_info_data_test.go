@@ -7,10 +7,10 @@ import (
 )
 
 func TestPublicationCopiesInputAndConcurrentSnapshots(t *testing.T) {
-	info := model.TopoInfo{LinkInfos: map[string]*model.LinkInfo{"a": {V4Addr: "10.0.0.1/30"}}}
+	info := model.TopoInfo{LinkInfos: map[string]*model.LinkInfo{"a": {V6Addr: "fd10:1::1/64"}}}
 	StoreTopoInfo(info)
-	info.LinkInfos["a"].V4Addr = "changed"
-	if Snapshot().LinkInfos["a"].V4Addr != "10.0.0.1/30" {
+	info.LinkInfos["a"].V6Addr = "changed"
+	if Snapshot().LinkInfos["a"].V6Addr != "fd10:1::1/64" {
 		t.Fatal("published map aliases input")
 	}
 	var wg sync.WaitGroup
@@ -20,7 +20,7 @@ func TestPublicationCopiesInputAndConcurrentSnapshots(t *testing.T) {
 			defer wg.Done()
 			for j := 0; j < 100; j++ {
 				StoreTopoInfo(info)
-				_ = Snapshot().LinkInfos["a"].V4Addr
+				_ = Snapshot().LinkInfos["a"].V6Addr
 			}
 		}()
 	}

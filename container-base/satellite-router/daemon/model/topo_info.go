@@ -1,7 +1,8 @@
 package model
 
 type LinkInfo struct {
-	V4Addr string `json:"IPV4"`
+	Interface string `json:"-"`
+	V6Addr    string `json:"IPV6"`
 }
 
 type EndInfo struct {

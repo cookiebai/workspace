@@ -9,14 +9,14 @@ import (
 	"github.com/vishvananda/netlink"
 )
 
-func ReplaceDefaultRoute(v4Addr string) error {
+func ReplaceDefaultRoute(v6Addr string) error {
 	return netlink.RouteReplace(
 		&netlink.Route{
 			Dst: &net.IPNet{
-				IP:   []byte{0, 0, 0, 0},
-				Mask: []byte{0, 0, 0, 0},
+				IP:   net.IPv6zero,
+				Mask: net.CIDRMask(0, 128),
 			},
-			Gw: net.ParseIP(v4Addr),
+			Gw: net.ParseIP(v6Addr),
 		},
 	)
 }
@@ -27,23 +27,25 @@ func DelInterfaceIPs(ifName string) error {
 		logrus.Errorf("Find Link By Name %s Error: %s", ifName, err.Error())
 		return err
 	}
-	addrList, err := netlink.AddrList(link, netlink.FAMILY_V4)
+	addrList, err := netlink.AddrList(link, netlink.FAMILY_V6)
 	if err != nil {
 		logrus.Errorf("Find Addr List By Link Name %s Error: %s", ifName, err.Error())
 		return err
 	}
 	for _, addr := range addrList {
-		netlink.AddrDel(link, &addr)
+		if !addr.IP.IsLinkLocalUnicast() {
+			netlink.AddrDel(link, &addr)
+		}
 	}
 	return nil
 }
 
-func SetInterfaceIP(ifName, v4Addr string) error {
-	ip, network, err := net.ParseCIDR(v4Addr)
-	if err != nil || ip.To4() == nil {
-		return fmt.Errorf("invalid IPv4 CIDR %q", v4Addr)
+func SetInterfaceIP(ifName, v6Addr string) error {
+	ip, network, err := net.ParseCIDR(v6Addr)
+	if err != nil || ip.To4() != nil {
+		return fmt.Errorf("invalid IPv6 CIDR %q", v6Addr)
 	}
-	network.IP = ip.To4()
+	network.IP = ip.To16()
 	handle, err := netlink.NewHandle()
 	if err != nil {
 		return err

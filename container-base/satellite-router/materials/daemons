@@ -15,8 +15,8 @@
 # The watchfrr and zebra daemons are always started.
 #
 bgpd=no
-ospfd=yes
-ospf6d=no
+ospfd=no
+ospf6d=yes
 ripd=no
 ripngd=no
 isisd=no

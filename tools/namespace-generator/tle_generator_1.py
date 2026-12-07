@@ -1,7 +1,7 @@
 from datetime import datetime
 from type_model_def import EmulationTypeConfig, TopologyLink, TopologyInstance, TopologyConfig
 from instance_types import EX_TLE0_KEY,EX_TLE1_KEY,EX_TLE2_KEY,EX_ORBIT_INDEX,EX_SATELLITE_INDEX,EX_LATITUDE_KEY,EX_LONGITUDE_KEY,EX_GROUND_INDEX,TYPE_GROUND_STATION,TYPE_SATELLITE,EX_AREA_KEY,EX_ALTITUDE_KEY
-from address_type import LINK_V4_ADDR_KEY
+from address_type import LINK_V6_ADDR_KEY
 import math
 import random
 import json

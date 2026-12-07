@@ -40,10 +40,10 @@ func StartZebra() error {
 	return err
 }
 
-func StartOspfd() error {
-	// /usr/lib/frr/ospfd -d -F traditional -A 127.0.0.1
+func StartOspf6d() error {
+	// /usr/lib/frr/ospf6d -d -F traditional -A 127.0.0.1
 	cmd := exec.Command(
-		"/usr/lib/frr/ospfd", "-d",
+		"/usr/lib/frr/ospf6d", "-d",
 		"-F", "traditional",
 		"-A", "127.0.0.1",
 	)
@@ -58,7 +58,7 @@ func StartOspfd() error {
 func WriteOspfConfig(batchPath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, "/usr/bin/vtysh", "-d", "ospfd", "-f", batchPath).CombinedOutput()
+	output, err := exec.CommandContext(ctx, "/usr/bin/vtysh", "-d", "ospf6d", "-f", batchPath).CombinedOutput()
 	if ctx.Err() != nil {
 		return fmt.Errorf("vtysh timeout: %w", ctx.Err())
 	}

@@ -12,7 +12,7 @@ func TestReconcileMissingThenCompleteAndRecreated(t *testing.T) {
 	batches := 0
 	batchSize := 0
 	r := &reconciler{links: map[string]netlink.Link{}, ready: map[string]readyLink{}, setIP: func(string, string) error { addresses++; return nil }, applyRoutes: func(links []*model.LinkInfo) error { batches++; batchSize = len(links); return nil }}
-	info := model.TopoInfo{LinkInfos: map[string]*model.LinkInfo{"a": {V4Addr: "10.0.0.1/30"}, "b": {V4Addr: "10.0.0.5/30"}}, EndInfos: map[string]*model.EndInfo{"a": {Type: "Satellite"}, "b": {Type: "Satellite"}}}
+	info := model.TopoInfo{LinkInfos: map[string]*model.LinkInfo{"a": {V6Addr: "fd10:1::1/64"}, "b": {V6Addr: "fd10:2::1/64"}}, EndInfos: map[string]*model.EndInfo{"a": {Type: "Satellite"}, "b": {Type: "Satellite"}}}
 	r.links["a"] = &netlink.Dummy{LinkAttrs: netlink.LinkAttrs{Name: "a", Index: 1}}
 	if err := r.reconcile(info); err != nil {
 		t.Fatal(err)
@@ -57,7 +57,7 @@ func TestReconcilePropagatesFailuresAndRetries(t *testing.T) {
 		}
 		return nil
 	}}
-	info := model.TopoInfo{LinkInfos: map[string]*model.LinkInfo{"a": {V4Addr: "10.0.0.1/30"}}, EndInfos: map[string]*model.EndInfo{"a": {Type: "Satellite"}}}
+	info := model.TopoInfo{LinkInfos: map[string]*model.LinkInfo{"a": {V6Addr: "fd10:1::1/64"}}, EndInfos: map[string]*model.EndInfo{"a": {Type: "Satellite"}}}
 	if r.reconcile(info) == nil || len(r.ready) != 0 || batches != 0 {
 		t.Fatal("address failure swallowed")
 	}

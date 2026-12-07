@@ -29,8 +29,8 @@ func TestBatchDeduplicatesSkipsRemovesAndRetries(t *testing.T) {
 		}
 		return nil
 	}
-	a := &model.LinkInfo{V4Addr: "10.0.0.1/30"}
-	b := &model.LinkInfo{V4Addr: "10.0.0.5/30"}
+	a := &model.LinkInfo{Interface: "a", V6Addr: "fd10:1::1/64"}
+	b := &model.LinkInfo{Interface: "b", V6Addr: "fd10:2::1/64"}
 	if err := InitConfigBatch([]*model.LinkInfo{b, a, a}); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func TestBatchDeduplicatesSkipsRemovesAndRetries(t *testing.T) {
 		t.Fatal("unchanged full batch not skipped", err, calls)
 	}
 	content, _ := os.ReadFile(CommandBatchPath)
-	if strings.Count(string(content), "    network ") != 2 {
+	if strings.Count(string(content), "    ipv6 ospf6 area ") != 2 {
 		t.Fatal("not a complete deduplicated batch", string(content))
 	}
 	fail = true
@@ -50,7 +50,7 @@ func TestBatchDeduplicatesSkipsRemovesAndRetries(t *testing.T) {
 		t.Fatal("failed config not retried", err, calls)
 	}
 	content, _ = os.ReadFile(CommandBatchPath)
-	if !strings.Contains(string(content), "no network 10.0.0.1/30 area") {
+	if !strings.Contains(string(content), "no ipv6 ospf6 area 0.0.0.0") {
 		t.Fatal("removed prefix retained", string(content))
 	}
 }
@@ -74,12 +74,12 @@ func TestStagedStartKeepsNetworksPassiveUntilActivation(t *testing.T) {
 	writeConfig = func(string) error { return nil }
 	lastNetworks = nil
 	batchApplied = false
-	links := []*model.LinkInfo{{V4Addr: "10.0.0.1/30"}}
+	links := []*model.LinkInfo{{Interface: "a", V6Addr: "fd10:1::1/64"}}
 	if err := InitConfigBatch(links); err != nil {
 		t.Fatal(err)
 	}
 	content, _ := os.ReadFile(CommandBatchPath)
-	if !strings.Contains(string(content), "    passive-interface default\n") || !strings.Contains(string(content), "network 10.0.0.1/30") {
+	if !strings.Contains(string(content), "    ipv6 ospf6 passive\n") || !strings.Contains(string(content), "ipv6 ospf6 area 0.0.0.0") {
 		t.Fatal("staged config dropped networks or activated early", string(content))
 	}
 	entries, err := os.ReadDir(ReadyDirectory)
@@ -90,11 +90,11 @@ func TestStagedStartKeepsNetworksPassiveUntilActivation(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A later configuration update must retain the controller's activated mode.
-	if err := InitConfigBatch([]*model.LinkInfo{{V4Addr: "10.0.0.5/30"}}); err != nil {
+	if err := InitConfigBatch([]*model.LinkInfo{{Interface: "b", V6Addr: "fd10:2::1/64"}}); err != nil {
 		t.Fatal(err)
 	}
 	content, _ = os.ReadFile(CommandBatchPath)
-	if !strings.Contains(string(content), "    no passive-interface default\n") {
+	if !strings.Contains(string(content), "    no ipv6 ospf6 passive\n") {
 		t.Fatal("configuration update restored passive mode", string(content))
 	}
 }

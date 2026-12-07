@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"os/signal"
 	"satellite/config"
 	"satellite/data"
@@ -12,6 +13,9 @@ import (
 )
 
 func main() {
+	if out, err := exec.Command("sysctl", "-w", "net.ipv6.conf.all.forwarding=1").CombinedOutput(); err != nil {
+		panic(string(out))
+	}
 	data.InitTopoInfoData()
 	err := frr.StartFrr()
 	if err != nil {

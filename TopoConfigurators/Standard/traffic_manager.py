@@ -6,7 +6,8 @@ from loguru import logger
 
 from opensn.operator.emulator_operator import EmulatorOperator
 from opensn.model.instance import Instance
-from address_type import LINK_V4_ADDR_KEY
+import ipaddress
+from address_type import LINK_V6_ADDR_KEY
 from traffic_config import TrafficConfig, TrafficFlow
 from instance_types import EX_ORBIT_INDEX, EX_SATELLITE_INDEX, EX_TLE0_KEY, TYPE_SATELLITE
 
@@ -287,16 +288,22 @@ class TrafficManager:
         self._ensure_log_dir(receiver)
         self._ensure_log_dir(sender)
 
+        # Bind UDP replies to the selected IPv6 destination, even if the return
+        # path uses another satellite interface.
+        dest_ip = self._cached_or_resolve_dest_ip(flow, sender, receiver, node_link_map)
+        if not dest_ip:
+            return
+
         # Reuse an already-listening server after Standard restarts. Restarting
         # all 24 servers serially makes phase synchronization unnecessarily slow.
-        server_pattern = f"[i]perf3 -s -p {flow.port}"
+        server_pattern = f"[i]perf3 -s -6 -p {flow.port}"
         if flow.flow_id not in self._server_started:
             if self._is_process_alive(receiver, server_pattern):
                 self._server_started.add(flow.flow_id)
-            elif not self._start_server(flow, receiver):
+            elif not self._start_server(flow, receiver, dest_ip):
                 return
         elif do_liveness and not self._is_process_alive(receiver, server_pattern):
-            if not self._start_server(flow, receiver):
+            if not self._start_server(flow, receiver, dest_ip):
                 return
 
         policy_signature = self._read_policy_signature(flow)
@@ -425,8 +432,8 @@ class TrafficManager:
                 )
             except Exception:
                 recorded = ""
-            if recorded and recorded.startswith("10."):
-                receiver_ips = self._get_instance_10_ips(receiver)
+            if recorded and recorded.startswith("fd10:"):
+                receiver_ips = self._get_instance_business_ips(receiver)
                 if recorded in receiver_ips:
                     self._last_dest_ip[flow.flow_id] = recorded
                     return recorded
@@ -488,18 +495,18 @@ class TrafficManager:
         except Exception: pass
 
     def _verify_reachable(self, sender: Instance, dest_ip: str, port: int) -> bool:
-        cmd = f"nc -z -w 1 {dest_ip} {port} 2>/dev/null"
+        cmd = f"nc -6 -z -w 1 {dest_ip} {port} 2>/dev/null"
         try:
             result = self._exec_instance(sender, "sh", ["-c", cmd], detach=False, timeout=5)
             return result.get("exit_code", 1) == 0
         except Exception: return False
 
-    def _start_server(self, flow: TrafficFlow, receiver: Instance) -> bool:
+    def _start_server(self, flow: TrafficFlow, receiver: Instance, dest_ip: str) -> bool:
         log_path = self._server_log_path(flow)
         self._truncate_log_once(receiver, log_path)
         self._kill_server(flow, receiver)
         start_cmd = (f"printf '\\n--- [server restart %s] ---\\n' \"$(date +%H:%M:%S)\" >> {log_path}; "
-                     f"iperf3 -s -p {flow.port} -i {flow.interval} 2>&1 | awk '{{print strftime(\"[%Y-%m-%d %H:%M:%S]\"), $0; fflush()}}' >> {log_path}")
+                     f"iperf3 -s -6 -p {flow.port} -B {dest_ip} -i {flow.interval} 2>&1 | awk '{{print strftime(\"[%Y-%m-%d %H:%M:%S]\"), $0; fflush()}}' >> {log_path}")
         try:
             self._exec_instance(receiver, "sh", ["-c", start_cmd], detach=True)
             verify_cmd = f"for i in $(seq 1 20); do ss -ltn 'sport = :{flow.port}' 2>/dev/null | grep -q ':{flow.port}' && exit 0; sleep 0.2; done; exit 1"
@@ -511,7 +518,7 @@ class TrafficManager:
         return False
 
     def _kill_server(self, flow: TrafficFlow, receiver: Instance) -> None:
-        pattern = f"[i]perf3 -s -p {flow.port}"
+        pattern = f"[i]perf3 -s -6 -p {flow.port}"
         cmd = f"pkill -TERM -f '{pattern}' 2>/dev/null; sleep 0.3; pkill -KILL -f '{pattern}' 2>/dev/null; true"
         try: self._exec_instance(receiver, "sh", ["-c", cmd])
         except Exception: pass
@@ -536,7 +543,7 @@ class TrafficManager:
     @staticmethod
     def _build_client_args_str(flow: TrafficFlow, dest_ip: str) -> str:
         parts = [
-            "-c", dest_ip, 
+            "-c", dest_ip, "-6",
             "-p", str(flow.port), 
             "-t", str(flow.duration), 
             "-P", str(flow.parallel), 
@@ -556,21 +563,21 @@ class TrafficManager:
         return " ".join(parts)
 
     def _resolve_dest_ip(self, flow: TrafficFlow, sender: Instance, receiver: Instance, node_link_map: dict[int, dict]) -> str:
-        """解析 receiver 的 OpenSN 数据面 IPv4 地址。"""
+        """解析 receiver 的 OpenSN 数据面 IPv6 地址。"""
         if flow.destination_ip:
-            return flow.destination_ip
+            return str(ipaddress.IPv6Address(flow.destination_ip))
 
-        receiver_ips = self._get_instance_10_ips(receiver)
+        receiver_ips = self._get_instance_business_ips(receiver)
         if not receiver_ips:
             logger.warning(
-                "[TrafficManager] 无法为 receiver {} 找到 10.x 数据面地址，跳过该流",
+                "[TrafficManager] 无法为 receiver {} 找到 fd10::/16 数据面地址，跳过该流",
                 receiver.instance_id,
             )
             return ""
 
         for candidate_ip in receiver_ips:
             sender_src_ip = self._get_route_src_ip(sender, candidate_ip)
-            if not sender_src_ip or not sender_src_ip.startswith("10."):
+            if not sender_src_ip or not sender_src_ip.startswith("fd10:"):
                 continue
 
             receiver_reply_src_ip = self._get_route_src_ip(receiver, sender_src_ip)
@@ -591,14 +598,14 @@ class TrafficManager:
         )
         return receiver_ips[0]
 
-    def _get_instance_10_ips(self, instance: Instance) -> list[str]:
+    def _get_instance_business_ips(self, instance: Instance) -> list[str]:
         try:
             result = self._exec_instance(
                 instance,
                 "sh",
                 [
                     "-c",
-                    "ip -4 -o addr show | awk '{print $4}' | grep '^10\.' | cut -d'/' -f1",
+                    "ip -6 -o addr show scope global | awk '{print $4}' | grep '^fd10:' | cut -d'/' -f1",
                 ],
                 timeout=5,
             )
@@ -615,7 +622,7 @@ class TrafficManager:
                 "sh",
                 [
                     "-c",
-                    f"ip route get {dest_ip} 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1",
+                    f"ip -6 route get {dest_ip} 2>/dev/null | sed -n 's/.* src \([0-9a-fA-F:]*\).*/\1/p' | head -1",
                 ],
                 timeout=5,
             )

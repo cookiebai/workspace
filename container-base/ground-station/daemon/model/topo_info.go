@@ -1,7 +1,7 @@
 package model
 
 type LinkInfo struct {
-	V4Addr string `json:"IPV4"`
+	V6Addr string `json:"IPV6"`
 }
 
 type EndInfo struct {
@@ -10,7 +10,7 @@ type EndInfo struct {
 }
 
 type TopoInfo struct {
-	InstanceID string              `json:"instance_id"`
+	InstanceID string               `json:"instance_id"`
 	LinkInfos  map[string]*LinkInfo `json:"link_infos"`
 	EndInfos   map[string]*EndInfo  `json:"end_infos"`
 }

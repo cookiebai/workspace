@@ -9,10 +9,10 @@ from datetime import datetime, timedelta
 from trajectory import calculate_postion,distance_meter,select_closest_satellite,get_propagation_delay_s
 # from instance_types import TYPE_GROUND_STATION, TYPE_SATELLITE, EX_ORBIT_INDEX,EX_ALTITUDE_KEY,EX_LATITUDE_KEY,EX_LONGITUDE_KEY, EX_AREA_KEY
 from instance_types import TYPE_GROUND_STATION, TYPE_SATELLITE, EX_ORBIT_INDEX,EX_ALTITUDE_KEY,EX_LATITUDE_KEY,EX_LONGITUDE_KEY, EX_AREA_KEY, EX_TLE0_KEY
-from address_type import LINK_V4_ADDR_KEY
+from address_type import LINK_V6_ADDR_KEY
 from time import sleep
 import time
-from address_allocator import alloc_ipv4,format_ipv4
+from address_allocator import alloc_ipv6,reserve_ipv6
 from traffic_config import load_traffic_config
 from traffic_manager import TrafficManager
 from link_failure_manager import LinkFailureManager
@@ -137,21 +137,26 @@ if __name__ == "__main__":
         # }
 
         address_map = {}
+        for node_index in node_list:
+            for link_info in cli.get_link_map(node_index).values():
+                for address in link_info.address_infos:
+                    if address and LINK_V6_ADDR_KEY in address:
+                        reserve_ipv6(address[LINK_V6_ADDR_KEY])
         for node_index,node in node_list.items():
             node_link_map[node_index] = {}
             link_map = cli.get_link_map(node_index)
             for link_id,link_info in link_map.items():
-                if LINK_V4_ADDR_KEY not in link_info.address_infos[0] or \
-                    LINK_V4_ADDR_KEY not in link_info.address_infos[1] is None:
+                if set(link_info.address_infos[0] or {}) != {LINK_V6_ADDR_KEY} or \
+                    set(link_info.address_infos[1] or {}) != {LINK_V6_ADDR_KEY}:
                     if link_id not in address_map.keys():
-                        address_map[link_id] = alloc_ipv4(30)
+                        address_map[link_id] = alloc_ipv6()
                     
                     subnet = address_map[link_id]
                     link_info.address_infos = [{
-                        LINK_V4_ADDR_KEY: format_ipv4(subnet[1],30)
+                        LINK_V6_ADDR_KEY: subnet[0]
                     },
                     {
-                        LINK_V4_ADDR_KEY: format_ipv4(subnet[2],30)
+                        LINK_V6_ADDR_KEY: subnet[1]
                     }]
                     cli.put_link(link_info)
                 node_link_map[node_index][link_id] = link_info
@@ -208,9 +213,9 @@ if __name__ == "__main__":
                         address1 = old_link[old_link_id].address_infos[0]
                         address2 = old_link[old_link_id].address_infos[1]
                 else:
-                    subnet = alloc_ipv4(30)
-                    address1 = {LINK_V4_ADDR_KEY:format_ipv4(subnet[1],30)}
-                    address2 = {LINK_V4_ADDR_KEY:format_ipv4(subnet[2],30)}
+                    subnet = alloc_ipv6()
+                    address1 = {LINK_V6_ADDR_KEY:subnet[0]}
+                    address2 = {LINK_V6_ADDR_KEY:subnet[1]}
                     logger.info(
                         "Switch {} from {} to {}",
                         ground_station.instance_id,

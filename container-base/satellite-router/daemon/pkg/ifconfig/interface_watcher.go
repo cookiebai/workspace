@@ -45,9 +45,9 @@ func (r *reconciler) reconcile(info model.TopoInfo) error {
 			complete = false
 			continue
 		}
-		state := readyLink{link.Attrs().Index, desired.V4Addr}
+		state := readyLink{link.Attrs().Index, desired.V6Addr}
 		if r.ready[name] != state {
-			if err := r.setIP(name, desired.V4Addr); err != nil {
+			if err := r.setIP(name, desired.V6Addr); err != nil {
 				if firstError == nil {
 					firstError = fmt.Errorf("configure %s: %w", name, err)
 				}
@@ -55,10 +55,12 @@ func (r *reconciler) reconcile(info model.TopoInfo) error {
 				continue
 			}
 			r.ready[name] = state
-			logrus.Infof("Configured interface %s with %s", name, desired.V4Addr)
+			logrus.Infof("Configured interface %s with %s", name, desired.V6Addr)
 		}
 		if end := info.EndInfos[name]; end != nil && end.Type == "Satellite" {
-			routes = append(routes, desired)
+			entry := *desired
+			entry.Interface = name
+			routes = append(routes, &entry)
 		}
 	}
 	// Publish one complete node configuration after all expected interfaces exist.
