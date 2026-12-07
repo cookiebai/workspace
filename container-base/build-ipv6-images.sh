@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build separately tagged images; does not replace current running experiments.
+# Build IPv6/IS-IS images; never retag existing running experiments.
 set -euo pipefail
 cd "$(dirname "$0")"
 for role in satellite-router ground-station; do
@@ -11,9 +11,14 @@ for role in satellite-router ground-station; do
   printf 'FROM %s\nCOPY entrypoint /Workspace/entrypoint\n' "$base" > "$work/Dockerfile"
   if [[ $role == satellite-router ]]; then
     cp "$role/materials/daemons" "$work/"
-    printf 'COPY daemons /etc/frr/daemons\n' >> "$work/Dockerfile"
+    printf 'COPY daemons /etc/frr/daemons\nENV OPENSN_ISIS_STAGED_START=0\n' >> "$work/Dockerfile"
   fi
-  docker build --pull=false -t "realssd/$role:ipv6-20261207" "$work"
+  docker build --pull=false -t "realssd/$role:isis-ipv6-20261207" "$work"
   rm -rf "$work"
   trap - EXIT
 done
+# Formal startup holds all IS-IS circuits detached until controller activation.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+printf 'FROM realssd/satellite-router:isis-ipv6-20261207\nENV OPENSN_ISIS_STAGED_START=1\n' > "$work/Dockerfile"
+docker build --pull=false -t realssd/satellite-router:isis-ipv6-staged-20261207 "$work"

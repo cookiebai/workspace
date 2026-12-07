@@ -10,6 +10,7 @@ import (
 )
 
 func TestBatchDeduplicatesSkipsRemovesAndRetries(t *testing.T) {
+	t.Setenv("OPENSN_ISIS_STAGED_START", "0")
 	oldPath, oldWrite, oldNetworks, oldApplied := CommandBatchPath, writeConfig, lastNetworks, batchApplied
 	defer func() {
 		CommandBatchPath = oldPath
@@ -38,7 +39,7 @@ func TestBatchDeduplicatesSkipsRemovesAndRetries(t *testing.T) {
 		t.Fatal("unchanged full batch not skipped", err, calls)
 	}
 	content, _ := os.ReadFile(CommandBatchPath)
-	if strings.Count(string(content), "    ipv6 ospf6 area ") != 2 {
+	if strings.Count(string(content), "    ipv6 router isis OPENSN") != 2 {
 		t.Fatal("not a complete deduplicated batch", string(content))
 	}
 	fail = true
@@ -50,7 +51,7 @@ func TestBatchDeduplicatesSkipsRemovesAndRetries(t *testing.T) {
 		t.Fatal("failed config not retried", err, calls)
 	}
 	content, _ = os.ReadFile(CommandBatchPath)
-	if !strings.Contains(string(content), "no ipv6 ospf6 area 0.0.0.0") {
+	if !strings.Contains(string(content), "no ipv6 router isis OPENSN") {
 		t.Fatal("removed prefix retained", string(content))
 	}
 }
@@ -66,7 +67,7 @@ func TestStagedStartKeepsNetworksPassiveUntilActivation(t *testing.T) {
 		ActivationMarker = oldMarker
 		ReadyDirectory = oldReady
 	}()
-	t.Setenv("OPENSN_OSPF_STAGED_START", "1")
+	t.Setenv("OPENSN_ISIS_STAGED_START", "1")
 	directory := t.TempDir()
 	CommandBatchPath = filepath.Join(directory, "batch.txt")
 	ActivationMarker = filepath.Join(directory, "active")
@@ -79,7 +80,7 @@ func TestStagedStartKeepsNetworksPassiveUntilActivation(t *testing.T) {
 		t.Fatal(err)
 	}
 	content, _ := os.ReadFile(CommandBatchPath)
-	if !strings.Contains(string(content), "    ipv6 ospf6 passive\n") || !strings.Contains(string(content), "ipv6 ospf6 area 0.0.0.0") {
+	if !strings.Contains(string(content), "    no ipv6 router isis OPENSN\n") || strings.Contains(string(content), "\n    ipv6 router isis OPENSN\n") {
 		t.Fatal("staged config dropped networks or activated early", string(content))
 	}
 	entries, err := os.ReadDir(ReadyDirectory)
@@ -94,7 +95,7 @@ func TestStagedStartKeepsNetworksPassiveUntilActivation(t *testing.T) {
 		t.Fatal(err)
 	}
 	content, _ = os.ReadFile(CommandBatchPath)
-	if !strings.Contains(string(content), "    no ipv6 ospf6 passive\n") {
+	if !strings.Contains(string(content), "    ipv6 router isis OPENSN\n") {
 		t.Fatal("configuration update restored passive mode", string(content))
 	}
 }

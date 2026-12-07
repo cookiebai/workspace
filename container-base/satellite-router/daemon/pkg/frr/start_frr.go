@@ -40,25 +40,25 @@ func StartZebra() error {
 	return err
 }
 
-func StartOspf6d() error {
-	// /usr/lib/frr/ospf6d -d -F traditional -A 127.0.0.1
+func StartISISd() error {
+	// /usr/lib/frr/isisd -d -F traditional -A 127.0.0.1
 	cmd := exec.Command(
-		"/usr/lib/frr/ospf6d", "-d",
+		"/usr/lib/frr/isisd", "-d",
 		"-F", "traditional",
 		"-A", "127.0.0.1",
 	)
 	err := cmd.Run()
 	if err != nil {
-		logrus.Errorf("Start Ospfd Error: %s", err.Error())
+		logrus.Errorf("Start ISISd Error: %s", err.Error())
 		return err
 	}
 	return err
 }
 
-func WriteOspfConfig(batchPath string) error {
+func WriteISISConfig(batchPath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	output, err := exec.CommandContext(ctx, "/usr/bin/vtysh", "-d", "ospf6d", "-f", batchPath).CombinedOutput()
+	output, err := exec.CommandContext(ctx, "/usr/bin/vtysh", "-d", "isisd", "-f", batchPath).CombinedOutput()
 	if ctx.Err() != nil {
 		return fmt.Errorf("vtysh timeout: %w", ctx.Err())
 	}
